@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grid Shape Editor</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap');
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            height:100vh; display:flex; flex-direction:column;
+            background:#0f0f14; color:#e0e0e0;
+            font-family:'JetBrains Mono', monospace;
+            user-select:none; overflow:hidden;
+        }
+
+        #toolbar {
+            background:#16161d; padding:10px 16px;
+            display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+            border-bottom:1px solid #2a2a35;
+        }
+        .toolbar-section {
+            display:flex; align-items:center; gap:8px;
+            padding-right:14px; border-right:1px solid #2a2a35;
+        }
+        .toolbar-section:last-child { border-right:none; }
+        .toolbar-label { font-size:11px; color:#666; text-transform:uppercase; letter-spacing:1px; }
+
+        button {
+            background:#2a2a35; border:1px solid #3a3a48; color:#ccc;
+            padding:6px 14px; border-radius:4px; cursor:pointer;
+            font-family:inherit; font-size:12px; font-weight:600;
+            transition: all 0.15s;
+        }
+        button:hover { background:#3a3a48; color:#fff; }
+        .btn-primary { background:#2d6b3f; border-color:#3a8a50; color:#b0f0c0; }
+        .btn-primary:hover { background:#3a8a50; color:#fff; }
+        .btn-danger { background:#5a2020; border-color:#7a3030; color:#f0a0a0; }
+        .btn-danger:hover { background:#7a3030; color:#fff; }
+        .btn-import { background:#2a4060; border-color:#3a5a80; color:#a0c0f0; }
+        .btn-import:hover { background:#3a5a80; color:#fff; }
+
+        input[type="number"] {
+            width:48px; padding:4px 6px; background:#1e1e28; border:1px solid #2a2a35;
+            color:#ccc; border-radius:4px; text-align:center;
+            font-family:inherit; font-size:12px;
+        }
+        input[type="number"]:focus { outline:none; border-color:#3a8a50; }
+
+        .info-bar {
+            font-size:11px; color:#555; margin-left:auto;
+            display:flex; gap:16px; align-items:center;
+        }
+        .info-bar kbd {
+            background:#1e1e28; padding:2px 6px; border-radius:3px;
+            border:1px solid #2a2a35; font-size:10px; color:#888;
+        }
+
+        #canvas-container { flex:1; position:relative; overflow:hidden; }
+        canvas { display:block; background:#0f0f14; }
+
+        .cell-counter {
+            position:absolute; bottom:12px; right:16px;
+            background:#16161ddd; padding:6px 12px; border-radius:4px;
+            font-size:11px; color:#666; border:1px solid #2a2a35;
+        }
+        .cell-counter span { color:#4CAF50; font-weight:700; }
+
+        input[type="file"] { display:none; }
+    </style>
+</head>
+<body>
+
+<div id="toolbar">
+    <div class="toolbar-section">
+        <button class="btn-primary" onclick="exportJSON()">Export JSON</button>
+        <button class="btn-import" onclick="document.getElementById('fileInput').click()">Import</button>
+        <input type="file" id="fileInput" accept=".json" onchange="importJSON(event)">
+        <button class="btn-danger" onclick="clearGrid()">Clear All</button>
+    </div>
+
+    <div class="toolbar-section">
+        <span class="toolbar-label">Grid</span>
+        <input type="number" id="inpCols" value="30" min="1" max="200" onchange="updateSettings()">
+        <span style="color:#444">×</span>
+        <input type="number" id="inpRows" value="15" min="1" max="200" onchange="updateSettings()">
+        <span class="toolbar-label" style="margin-left:6px">Size</span>
+        <input type="number" id="inpSize" value="46" min="10" max="150" onchange="updateSettings()">
+    </div>
+
+    <div class="info-bar">
+        <span><kbd>LMB</kbd> draw</span>
+        <span><kbd>RMB</kbd> erase</span>
+    </div>
+</div>
+
+<div id="canvas-container">
+    <canvas id="gridCanvas"></canvas>
+    <div class="cell-counter" id="cellCounter">cells: <span>0</span></div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gridCanvas');
+    const container = document.getElementById('canvas-container');
+    const ctx = canvas.getContext('2d');
+
+    let S = 46, H = S * Math.sqrt(3) / 2;
+    let gridCols = 30, gridRows = 15;
+    let offsetX = 0, offsetY = 0;
+    let width, height;
+    let activeCells = new Set();
+    let hoveredCell = null;
+    let isDrawing = false;
+    let drawMode = true;
+
+    function updateSettings() {
+        gridCols = parseInt(document.getElementById('inpCols').value) || 1;
+        gridRows = parseInt(document.getElementById('inpRows').value) || 1;
+        S = parseInt(document.getElementById('inpSize').value) || 10;
+        H = S * Math.sqrt(3) / 2;
+        calcOffsets();
+        draw();
+    }
+
+    function calcOffsets() {
+        const totalW = (gridCols - 1) * (S / 2) + S;
+        const totalH = gridRows * H;
+        offsetX = (width - totalW) / 2;
+        offsetY = (height - totalH) / 2;
+    }
+
+    function resize() {
+        width = canvas.width = container.clientWidth;
+        height = canvas.height = container.clientHeight;
+        calcOffsets();
+        draw();
+    }
+
+    function getTriPath(x, y) {
+        const isDown = (x + y) % 2 === 0;
+        const xOff = offsetX + x * (S / 2);
+        const yTop = offsetY + y * H;
+        const yBot = offsetY + (y + 1) * H;
+        const p = new Path2D();
+        if (isDown) { p.moveTo(xOff, yTop); p.lineTo(xOff + S, yTop); p.lineTo(xOff + S / 2, yBot); }
+        else { p.moveTo(xOff + S / 2, yTop); p.lineTo(xOff, yBot); p.lineTo(xOff + S, yBot); }
+        p.closePath();
+        return p;
+    }
+
+    function getTriCenter(x, y) {
+        const isDown = (x + y) % 2 === 0;
+        const xOff = offsetX + x * (S / 2);
+        const yTop = offsetY + y * H;
+        const yBot = offsetY + (y + 1) * H;
+        return { cx: xOff + S / 2, cy: isDown ? yTop + H * 0.4 : yBot - H * 0.4 };
+    }
+
+    function updateCounter() {
+        document.querySelector('#cellCounter span').textContent = activeCells.size;
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, width, height);
+
+        const totalW = (gridCols - 1) * (S / 2) + S;
+        const totalH = gridRows * H;
+        ctx.fillStyle = '#13131a';
+        ctx.fillRect(offsetX, offsetY, totalW, totalH);
+
+        const fontSize = Math.max(7, S * 0.18);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = fontSize + 'px "JetBrains Mono"';
+
+        for (let y = 0; y < gridRows; y++) {
+            for (let x = 0; x < gridCols; x++) {
+                const key = x + ',' + y;
+                const path = getTriPath(x, y);
+                const active = activeCells.has(key);
+                const hovered = hoveredCell === key;
+
+                if (active) {
+                    ctx.fillStyle = '#2d7040';
+                    ctx.fill(path);
+                } else if (hovered) {
+                    ctx.fillStyle = '#1e1e2a';
+                    ctx.fill(path);
+                }
+
+                ctx.strokeStyle = active ? '#3a9050' : '#22222e';
+                ctx.lineWidth = active ? 1.5 : 0.5;
+                ctx.stroke(path);
+
+                const c = getTriCenter(x, y);
+                ctx.fillStyle = active ? '#1a4028' : '#333';
+                ctx.fillText(x + ',' + y, c.cx, c.cy);
+            }
+        }
+
+        updateCounter();
+    }
+
+    function handlePointer(e) {
+        const rect = canvas.getBoundingClientRect();
+        const px = e.clientX - rect.left, py = e.clientY - rect.top;
+        const localX = px - offsetX, localY = py - offsetY;
+        const row = Math.floor(localY / H);
+        const approxCol = Math.floor(localX / (S / 2));
+
+        let found = false;
+        for (let y = Math.max(0, row - 1); y <= Math.min(gridRows - 1, row + 1); y++) {
+            for (let x = Math.max(0, approxCol - 2); x <= Math.min(gridCols - 1, approxCol + 2); x++) {
+                const path = getTriPath(x, y);
+                if (ctx.isPointInPath(path, px, py)) {
+                    const key = x + ',' + y;
+                    hoveredCell = key;
+                    if (isDrawing) {
+                        if (drawMode) activeCells.add(key);
+                        else activeCells.delete(key);
+                    }
+                    draw();
+                    found = true;
+                    return;
+                }
+            }
+        }
+        if (!found) { hoveredCell = null; draw(); }
+    }
+
+    canvas.addEventListener('mousedown', e => {
+        e.preventDefault();
+        isDrawing = true;
+        drawMode = e.button !== 2;
+        handlePointer(e);
+    });
+    canvas.addEventListener('mousemove', handlePointer);
+    window.addEventListener('mouseup', () => { isDrawing = false; });
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+    function clearGrid() { activeCells.clear(); draw(); }
+
+    function exportJSON() {
+        const data = Array.from(activeCells).reduce((acc, key) => {
+            const [x, y] = key.split(',').map(Number);
+            if (x < gridCols && y < gridRows) acc.push({ x, y });
+            return acc;
+        }, []);
+        const blob = new Blob([JSON.stringify({ cells: data }, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'shape.json';
+        a.click();
+        URL.revokeObjectURL(a.href);
+    }
+
+    function importJSON(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(ev) {
+            try {
+                const json = JSON.parse(ev.target.result);
+                activeCells.clear();
+                if (json.cells && Array.isArray(json.cells)) {
+                    json.cells.forEach(c => activeCells.add(c.x + ',' + c.y));
+                }
+                draw();
+            } catch (err) {
+                alert('Invalid JSON: ' + err.message);
+            }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+    }
+
+    window.addEventListener('resize', resize);
+    setTimeout(resize, 0);
+</script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c9655c3e642c4fb6a10f161573dffd9d, type: 3}
+  m_Name: CrystalData2
+  m_EditorClassIdentifier: 
+  json: {fileID: 4900000, guid: d351121b808aad6f8b33d333900e76c2, type: 3}
+  stepX: 0.2
+  stepY: 0.35
+  offsets:
+  - angle: 0
+    offset: {x: 0, y: 0.18, z: 0}
+  - angle: 60
+    offset: {x: -0.1, y: 0, z: 0}
+  - angle: 120
+    offset: {x: -0.1, y: 0, z: 0}
+  - angle: 180
+    offset: {x: 0, y: -0.18, z: 0}
+  - angle: 240
+    offset: {x: 0.1, y: 0, z: 0}
+  - angle: 300
+    offset: {x: 0.1, y: 0, z: 0}
